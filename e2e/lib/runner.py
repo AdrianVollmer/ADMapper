@@ -1721,35 +1721,86 @@ class TestRunner:
         return results
 
     @staticmethod
+    def _split_and_conditions_on_p(where_str: str) -> tuple[str, str]:
+        """Split top-level AND conditions into p-independent and p-dependent parts."""
+        import re
+
+        conditions: list[str] = []
+        depth = 0
+        current = ""
+        i = 0
+        while i < len(where_str):
+            c = where_str[i]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            if depth == 0 and where_str[i : i + 5].upper() == " AND ":
+                conditions.append(current.strip())
+                current = ""
+                i += 5
+                continue
+            current += c
+            i += 1
+        if current.strip():
+            conditions.append(current.strip())
+
+        p_indep = [c for c in conditions if not re.search(r"\bp\b", c)]
+        p_dep = [c for c in conditions if re.search(r"\bp\b", c)]
+        return " AND ".join(p_indep), " AND ".join(p_dep)
+
+    @staticmethod
     def _rewrite_shortestpath_for_falkordb(cypher: str) -> str:
         """Rewrite shortestPath from MATCH pattern to WITH clause for FalkorDB.
 
         FalkorDB only supports shortestPath in WITH or RETURN clauses, not
-        directly in MATCH patterns. This rewrites queries like:
-            MATCH ..., p = shortestPath((a)-[*1..N]->(b)) WHERE ... RETURN ...
-        to:
-            MATCH ..., (a), (b) WHERE ... WITH ..., shortestPath((a)-[*1..N]->(b)) AS p RETURN ...
+        directly in MATCH patterns. Handles two forms:
+
+        Comma-joined (end node already declared in MATCH):
+            MATCH ..., p = shortestPath((a)-[r]->(b)) WHERE ... RETURN ...
+            → MATCH ... WHERE ... WITH a, b, shortestPath((a)-[r]->(b)) AS p WHERE p IS NOT NULL RETURN ...
+
+        Standalone second MATCH (end node not declared):
+            MATCH (a:X) WHERE ... MATCH p = shortestPath((a)-[r]->(b:Y)) RETURN ...
+            → MATCH (a:X), (b:Y) WHERE ... WITH a, b, shortestPath((a)-[r]->(b)) AS p WHERE p IS NOT NULL RETURN ...
+
+        Also moves any WHERE conditions that reference `p` to after the WITH clause.
         """
         import re
 
-        # Match pattern: p = shortestPath((...)-[*..N]->(...))
+        # Match either `, p = shortestPath(...)` or `MATCH p = shortestPath(...)`
         sp_match = re.search(
-            r",?\s*p\s*=\s*shortestPath\((\([^)]+\))-(\[[^\]]+\])->(\([^)]+\))\)",
+            r"(?P<sep>,|\bMATCH)\s*p\s*=\s*shortestPath\((?P<start>\([^)]+\))-(?P<rel>\[[^\]]+\])->(?P<end>\([^)]+\))\)",
             cypher,
+            re.IGNORECASE,
         )
         if not sp_match:
             return cypher
 
         full_sp = sp_match.group(0)
-        start_node = sp_match.group(1)  # e.g. (u)
-        rel_pattern = sp_match.group(2)  # e.g. [*1..10]
-        end_node = sp_match.group(3)  # e.g. (g)
+        start_node = sp_match.group("start")
+        rel_pattern = sp_match.group("rel")
+        end_node = sp_match.group("end")
+        is_standalone_match = sp_match.group("sep").upper() == "MATCH"
 
-        # Remove the shortestPath assignment from MATCH
+        # Remove the shortestPath assignment from the query
         modified = cypher.replace(full_sp, "")
 
-        # Split on WHERE/RETURN to insert WITH clause
-        # Pattern: MATCH ... WHERE ... RETURN ...
+        # For standalone MATCH form the end node isn't declared elsewhere —
+        # add it to the first MATCH clause so FalkorDB can bind it.
+        if is_standalone_match:
+            end_var_m = re.search(r"\((\w+)", end_node)
+            if end_var_m:
+                ev_name = end_var_m.group(1)
+                first_match = re.search(
+                    r"\bMATCH\b(.+?)(?=\s+WHERE\b|\s+RETURN\b|\s+WITH\b)",
+                    modified,
+                    re.IGNORECASE,
+                )
+                if first_match and not re.search(rf"\b{ev_name}\b", first_match.group(1)):
+                    insert_at = first_match.end()
+                    modified = modified[:insert_at] + f", {end_node}" + modified[insert_at:]
+
         return_match = re.search(r"\bRETURN\b", modified)
         if not return_match:
             return cypher
@@ -1757,9 +1808,6 @@ class TestRunner:
         before_return = modified[: return_match.start()].rstrip()
         return_clause = modified[return_match.start() :]
 
-        # Extract variables used in RETURN that we need to carry through WITH
-        # Simple approach: pass through all bound variables from MATCH
-        # Find node variable names from start/end patterns
         start_var = re.search(r"\((\w+)", start_node)
         end_var = re.search(r"\((\w+)", end_node)
         if not start_var or not end_var:
@@ -1769,8 +1817,19 @@ class TestRunner:
         ev = end_var.group(1)
         sp_expr = f"shortestPath(({sv})-{rel_pattern}->({ev})) AS p"
 
-        result = f"{before_return} WITH {sv}, {ev}, {sp_expr} WHERE p IS NOT NULL {return_clause}"
-        return result
+        # Move any WHERE conditions that reference p to after the WITH clause
+        # so that p is defined when they are evaluated.
+        p_after_with = ""
+        where_match = re.search(r"\bWHERE\b(.+)$", before_return, re.IGNORECASE | re.DOTALL)
+        if where_match and re.search(r"\bp\b", where_match.group(1)):
+            indep, dep = TestRunner._split_and_conditions_on_p(
+                where_match.group(1).strip()
+            )
+            before_where = before_return[: where_match.start()].rstrip()
+            before_return = f"{before_where} WHERE {indep}" if indep else before_where
+            p_after_with = f" AND {dep}" if dep else ""
+
+        return f"{before_return} WITH {sv}, {ev}, {sp_expr} WHERE p IS NOT NULL{p_after_with} {return_clause}"
 
     def test_graph_data(self) -> list[TestResult]:
         """Fetch all nodes and edges for cross-backend comparison.

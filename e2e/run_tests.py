@@ -1573,6 +1573,7 @@ Environment variables:
   NEO4J_PASSWORD - Neo4j password (default: neo4j123)
   FALKORDB_HOST - FalkorDB host (default: localhost)
   FALKORDB_PORT - FalkorDB port (default: 6379)
+  REPORTS_DIR   - Base directory for test reports (default: output/e2e-reports)
 
 BloodHound CE comparison (--with-bloodhound):
   BH_GRAPH_FILE       - Path to pre-dumped BH CE graph JSON (set by e2e-test.sh)
@@ -1602,6 +1603,14 @@ BloodHound CE comparison (--with-bloodhound):
         default=bool(os.environ.get("WITH_BLOODHOUND")),
         help="Compare CrustDB import against BloodHound CE reference",
     )
+    parser.add_argument(
+        "--reports-dir",
+        type=Path,
+        default=Path(
+            os.environ.get("REPORTS_DIR", SCRIPT_DIR.parent / "output" / "e2e-reports")
+        ),
+        help="Base directory for test reports (default: output/e2e-reports, env: REPORTS_DIR)",
+    )
 
     args = parser.parse_args()
 
@@ -1621,7 +1630,7 @@ BloodHound CE comparison (--with-bloodhound):
     )
 
     # Set up report directory with timestamp
-    reports_base = SCRIPT_DIR / "reports"
+    reports_base = args.reports_dir
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     report_dir = reports_base / timestamp
     report_dir.mkdir(parents=True, exist_ok=True)
