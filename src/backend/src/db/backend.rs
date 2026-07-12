@@ -239,6 +239,27 @@ pub trait DatabaseBackend: Send + Sync {
     /// Run a custom query in the backend's native language.
     fn run_custom_query(&self, query: &str) -> Result<JsonValue>;
 
+    /// Check whether a shortest path exists from `node_id` to any node
+    /// matching `condition` (a Cypher predicate on variable `b`).
+    /// Returns the hop count if a path is found, `None` otherwise.
+    ///
+    /// The default implementation uses `MATCH p = shortestPath(...)` which
+    /// works for Neo4j and CrustDB. FalkorDB overrides this because it
+    /// requires `shortestPath` in a WITH/RETURN clause instead.
+    fn check_path_to_condition(
+        &self,
+        node_id: &str,
+        condition: &str,
+    ) -> std::result::Result<Option<usize>, String> {
+        let escaped_id = node_id.replace('\'', "\\'");
+        let query = format!(
+            "MATCH p = shortestPath((a)-[*1..20]->(b)) \
+             WHERE a.objectid = '{escaped_id}' AND ({condition}) AND a <> b \
+             RETURN length(p) AS hops"
+        );
+        extract_path_hops(self.run_custom_query(&query).map_err(|e| e.to_string())?)
+    }
+
     /// Run a custom query with explicit language specification.
     /// Returns an error if the language is not supported.
     fn run_query_with_language(&self, query: &str, lang: QueryLanguage) -> Result<JsonValue> {
@@ -273,4 +294,18 @@ pub trait DatabaseBackend: Send + Sync {
     fn get_database_size(&self) -> Result<Option<usize>> {
         Ok(None)
     }
+}
+
+/// Extract a hop count from a `{headers, rows}` JSON result.
+pub(crate) fn extract_path_hops(
+    result: JsonValue,
+) -> std::result::Result<Option<usize>, String> {
+    if let Some(rows) = result.get("rows").and_then(|v| v.as_array()) {
+        if let Some(first_row) = rows.first().and_then(|r| r.as_array()) {
+            if let Some(hops) = first_row.first().and_then(|h| h.as_i64()) {
+                return Ok(Some(hops as usize));
+            }
+        }
+    }
+    Ok(None)
 }

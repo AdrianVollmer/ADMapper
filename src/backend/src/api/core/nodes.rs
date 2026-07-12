@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use crate::db::{DatabaseBackend, DbNode};
 use crate::graph::{FullGraph, GraphEdge, GraphNode};
 
-use super::{check_path_to_condition, NodeCounts, NodeStatus};
+use super::{NodeCounts, NodeStatus};
 
 /// Get all nodes.
 pub fn graph_nodes(db: &dyn DatabaseBackend) -> Result<Vec<DbNode>, String> {
@@ -262,7 +262,7 @@ pub fn node_status_full(db: &dyn DatabaseBackend, node_id: &str) -> Result<NodeS
 
     // Check path to any tier-0 target using the tier property
     // (set at import time for all privileged groups and domains)
-    if let Some(hops) = check_path_to_condition(db, node_id, "b.tier = 0")? {
+    if let Some(hops) = db.check_path_to_condition(node_id, "b.tier = 0")? {
         return Ok(NodeStatus {
             owned,
             is_disabled,

@@ -11,8 +11,9 @@ use pest_derive::Parser;
 
 // Re-export AST types used by submodules
 pub use super::ast::{
-    CreateClause, Direction, Expression, LengthSpec, MatchClause, RelationshipPattern, SetClause,
-    SetItem, ShortestPathMode, Statement, UnaryOperator,
+    BinaryOperator, CreateClause, Direction, Expression, LengthSpec, MatchClause, Pattern,
+    RelationshipPattern, SetClause, SetItem, ShortestPathMode, Statement, UnaryOperator,
+    WhereClause,
 };
 
 mod clause;
@@ -262,22 +263,77 @@ fn build_single_part_query(pair: Pair<Rule>) -> Result<Statement> {
         }
     }
 
-    // Handle reading clauses (MATCH) with optional updating clauses
+    // Handle reading clauses (MATCH) with optional updating clauses.
+    // Multiple consecutive MATCHes (no WITH between them) are merged into a single
+    // MATCH by combining their patterns and ANDing their WHERE conditions. This
+    // matches Cypher semantics: `MATCH A WHERE X MATCH B WHERE Y` ≡ `MATCH A,B WHERE X AND Y`.
     if !reading_clauses.is_empty() {
-        let first_reading = reading_clauses.into_iter().next().unwrap();
-        for inner in first_reading.into_inner() {
-            if inner.as_rule() == Rule::Match {
-                let create = create_clause
-                    .map(|pair| build_create_clause(pair))
-                    .transpose()?;
-                return build_match_statement(
-                    inner,
-                    return_clause,
-                    delete_clause,
-                    set_clause,
-                    create,
-                );
+        // Collect all (Pattern, WhereClause?) from each Match reading clause
+        let mut parsed_matches: Vec<(Pattern, Option<WhereClause>)> = Vec::new();
+        for rc in reading_clauses {
+            for inner in rc.into_inner() {
+                if inner.as_rule() == Rule::Match {
+                    let mut pat = None;
+                    let mut wc = None;
+                    for item in inner.into_inner() {
+                        match item.as_rule() {
+                            Rule::Pattern => pat = Some(build_pattern(item)?),
+                            Rule::Where => wc = Some(build_where_clause(item)?),
+                            _ => {}
+                        }
+                    }
+                    if let Some(p) = pat {
+                        parsed_matches.push((p, wc));
+                    }
+                }
             }
+        }
+
+        if !parsed_matches.is_empty() {
+            let mut iter = parsed_matches.into_iter();
+            let (first_pat, first_wc) = iter.next().unwrap();
+            let mut combined_elements = first_pat.elements;
+            let mut combined_path_var = first_pat.path_variable;
+            let mut combined_sp = first_pat.shortest_path;
+            let mut combined_wc: Option<WhereClause> = first_wc;
+
+            for (pat, wc) in iter {
+                combined_elements.extend(pat.elements);
+                if pat.path_variable.is_some() {
+                    combined_path_var = pat.path_variable;
+                }
+                if pat.shortest_path.is_some() {
+                    combined_sp = pat.shortest_path;
+                }
+                if let Some(new_wc) = wc {
+                    combined_wc = Some(match combined_wc {
+                        None => new_wc,
+                        Some(existing) => WhereClause {
+                            predicate: Expression::BinaryOp {
+                                op: BinaryOperator::And,
+                                left: Box::new(existing.predicate),
+                                right: Box::new(new_wc.predicate),
+                            },
+                        },
+                    });
+                }
+            }
+
+            let create = create_clause
+                .map(|pair| build_create_clause(pair))
+                .transpose()?;
+            return Ok(Statement::Match(MatchClause {
+                pattern: Pattern {
+                    elements: combined_elements,
+                    path_variable: combined_path_var,
+                    shortest_path: combined_sp,
+                },
+                where_clause: combined_wc,
+                return_clause,
+                delete_clause,
+                set_clause,
+                create_clause: create,
+            }));
         }
     }
 

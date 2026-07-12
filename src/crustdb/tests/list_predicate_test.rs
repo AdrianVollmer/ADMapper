@@ -467,3 +467,43 @@ fn test_none_relationships_p_exploit_likelihood() {
         names
     );
 }
+
+#[test]
+fn test_multi_match_shortestpath() {
+    // Verify that two consecutive MATCH clauses (no WITH) are merged correctly.
+    // MATCH (u:User) WHERE ... MATCH p = shortestPath((u)-[*]->(da:Group)) WHERE ...
+    // should be equivalent to the comma-separated form.
+    let db = setup_exploit_likelihood_db();
+
+    // Two-MATCH form (mirrors the kerberoastable-with-path builtin query)
+    let two_match = db
+        .execute(
+            "MATCH (u:User) WHERE u.objectid = 'U1' \
+             MATCH p = shortestPath((u)-[*1..10]->(da:Group)) \
+             WHERE da.objectid ENDS WITH '-512' \
+             RETURN u.name AS name",
+        )
+        .expect("two-MATCH query should succeed");
+
+    // Equivalent comma-separated form
+    let one_match = db
+        .execute(
+            "MATCH (u:User), p = shortestPath((u)-[*1..10]->(da:Group)) \
+             WHERE u.objectid = 'U1' AND da.objectid ENDS WITH '-512' \
+             RETURN u.name AS name",
+        )
+        .expect("single-MATCH query should succeed");
+
+    let two_names = get_string_values(&two_match, "name");
+    let one_names = get_string_values(&one_match, "name");
+
+    assert_eq!(
+        two_names, one_names,
+        "two-MATCH and comma-MATCH should return identical results"
+    );
+    assert!(
+        two_names.contains(&"U1".to_string()),
+        "U1 has a path to DA → should appear, got: {:?}",
+        two_names
+    );
+}

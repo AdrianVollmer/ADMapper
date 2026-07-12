@@ -77,8 +77,6 @@ pub use nodes::{
 
 #[allow(unused_imports)]
 pub use paths::{graph_path, paths_to_domain_admins};
-// Used by nodes.rs within the crate
-use paths::check_path_to_condition;
 
 #[allow(unused_imports)]
 pub use mutation::{

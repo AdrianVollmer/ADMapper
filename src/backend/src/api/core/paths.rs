@@ -101,30 +101,3 @@ pub fn paths_to_domain_admins(
     })
 }
 
-/// Helper: Check if there's a path matching a WHERE condition.
-/// Returns Some(hops) if path found, None otherwise.
-pub(crate) fn check_path_to_condition(
-    db: &dyn DatabaseBackend,
-    node_id: &str,
-    condition: &str,
-) -> Result<Option<usize>, String> {
-    let escaped_id = node_id.replace('\'', "\\'");
-    // Use shortestPath with explicit a <> b guard to avoid Neo4j's
-    // "start and end nodes are the same" error.
-    let query_text = format!(
-        "MATCH p = shortestPath((a)-[*1..20]->(b)) WHERE a.objectid = '{}' AND ({}) AND a <> b RETURN length(p) AS hops",
-        escaped_id, condition
-    );
-
-    let result = db
-        .run_custom_query(&query_text)
-        .map_err(|e| e.to_string())?;
-    if let Some(rows) = result.get("rows").and_then(|v| v.as_array()) {
-        if let Some(first_row) = rows.first().and_then(|r| r.as_array()) {
-            if let Some(hops) = first_row.first().and_then(|h| h.as_i64()) {
-                return Ok(Some(hops as usize));
-            }
-        }
-    }
-    Ok(None)
-}

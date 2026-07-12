@@ -528,4 +528,24 @@ impl DatabaseBackend for FalkorDbDatabase {
         let (headers, rows) = self.execute_query_full(cypher)?;
         Ok(json!({ "headers": headers, "rows": rows }))
     }
+
+    fn check_path_to_condition(
+        &self,
+        node_id: &str,
+        condition: &str,
+    ) -> std::result::Result<Option<usize>, String> {
+        let escaped_id = node_id.replace('\'', "\\'");
+        // FalkorDB requires shortestPath in a WITH clause, not in MATCH.
+        let query = format!(
+            "MATCH (a), (b) \
+             WHERE a.objectid = '{escaped_id}' AND ({condition}) AND a <> b \
+             WITH a, b, shortestPath((a)-[*1..20]->(b)) AS p \
+             WHERE p IS NOT NULL \
+             RETURN length(p) AS hops"
+        );
+        debug!(query = %query, "FalkorDB check_path_to_condition");
+        super::backend::extract_path_hops(
+            self.run_custom_query(&query).map_err(|e| e.to_string())?,
+        )
+    }
 }
