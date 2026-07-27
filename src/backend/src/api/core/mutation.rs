@@ -341,16 +341,28 @@ pub fn batch_edit_nodes(
 
         let action_query = match request.action {
             BatchEditAction::MarkOwned => {
-                format!("MATCH (n {{objectid: '{}'}}) SET n.owned = true", escaped_oid)
+                format!(
+                    "MATCH (n {{objectid: '{}'}}) SET n.owned = true",
+                    escaped_oid
+                )
             }
             BatchEditAction::MarkNotOwned => {
-                format!("MATCH (n {{objectid: '{}'}}) SET n.owned = false", escaped_oid)
+                format!(
+                    "MATCH (n {{objectid: '{}'}}) SET n.owned = false",
+                    escaped_oid
+                )
             }
             BatchEditAction::SetEnabled => {
-                format!("MATCH (n {{objectid: '{}'}}) SET n.enabled = true", escaped_oid)
+                format!(
+                    "MATCH (n {{objectid: '{}'}}) SET n.enabled = true",
+                    escaped_oid
+                )
             }
             BatchEditAction::SetDisabled => {
-                format!("MATCH (n {{objectid: '{}'}}) SET n.enabled = false", escaped_oid)
+                format!(
+                    "MATCH (n {{objectid: '{}'}}) SET n.enabled = false",
+                    escaped_oid
+                )
             }
             BatchEditAction::Delete => {
                 format!("MATCH (n {{objectid: '{}'}}) DETACH DELETE n", escaped_oid)
