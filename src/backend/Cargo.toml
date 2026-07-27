@@ -1,6 +1,6 @@
 [package]
 name = "admapper"
-version = "0.2.9"
+version = "0.2.10"
 description = "BloodHound frontend for visualizing Active Directory permissions"
 authors = ["ADMapper Contributors"]
 license = "MIT"
