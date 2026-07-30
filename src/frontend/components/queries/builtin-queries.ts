@@ -204,8 +204,8 @@ export const BUILTIN_QUERIES: QueryCategory[] = [
       {
         id: "admin-sessions",
         name: "Admin Sessions",
-        description: "Where users have sessions on computers",
-        query: `MATCH p = (c:Computer)-[:HasSession]->(u:User) RETURN p`,
+        description: "Where domain admins have sessions on computers",
+        query: `MATCH p = (c:Computer)-[:HasSession]->(u:User)-[:MemberOf]->(g:Group) WHERE g.objectid ENDS WITH '-512' RETURN p`,
       },
       {
         id: "rdp-users",
