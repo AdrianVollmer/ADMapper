@@ -91,9 +91,9 @@ cargo clippy --manifest-path src/crustdb/Cargo.toml --no-default-features -- -D 
 cargo clippy --manifest-path src/crustdb-cli/Cargo.toml --no-default-features -- -D warnings
 
 echo "Checking Rust formatting..."
-cargo fmt --manifest-path src/backend/Cargo.toml --check
-cargo fmt --manifest-path src/crustdb/Cargo.toml --check
-cargo fmt --manifest-path src/crustdb-cli/Cargo.toml --check
+(cd src/backend && cargo fmt --check)
+(cd src/crustdb && cargo fmt --check)
+(cd src/crustdb-cli && cargo fmt --check)
 
 echo ""
 log_info "All checks passed!"

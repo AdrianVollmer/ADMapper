@@ -80,9 +80,9 @@ echo ""
 echo "=== Backend Formatting ==="
 
 echo "Running cargo fmt..."
-cargo fmt --manifest-path src/backend/Cargo.toml
-cargo fmt --manifest-path src/crustdb/Cargo.toml
-cargo fmt --manifest-path src/crustdb-cli/Cargo.toml
+(cd src/backend && cargo fmt)
+(cd src/crustdb && cargo fmt)
+(cd src/crustdb-cli && cargo fmt)
 
 echo ""
 log_info "All formatting complete!"
