@@ -297,9 +297,7 @@ pub trait DatabaseBackend: Send + Sync {
 }
 
 /// Extract a hop count from a `{headers, rows}` JSON result.
-pub(crate) fn extract_path_hops(
-    result: JsonValue,
-) -> std::result::Result<Option<usize>, String> {
+pub(crate) fn extract_path_hops(result: JsonValue) -> std::result::Result<Option<usize>, String> {
     if let Some(rows) = result.get("rows").and_then(|v| v.as_array()) {
         if let Some(first_row) = rows.first().and_then(|r| r.as_array()) {
             if let Some(hops) = first_row.first().and_then(|h| h.as_i64()) {

@@ -100,4 +100,3 @@ pub fn paths_to_domain_admins(
         entries,
     })
 }
-

@@ -544,8 +544,6 @@ impl DatabaseBackend for FalkorDbDatabase {
              RETURN length(p) AS hops"
         );
         debug!(query = %query, "FalkorDB check_path_to_condition");
-        super::backend::extract_path_hops(
-            self.run_custom_query(&query).map_err(|e| e.to_string())?,
-        )
+        super::backend::extract_path_hops(self.run_custom_query(&query).map_err(|e| e.to_string())?)
     }
 }
