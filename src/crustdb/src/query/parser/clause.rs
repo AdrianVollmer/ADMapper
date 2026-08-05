@@ -25,39 +25,6 @@ pub(super) fn build_create_clause(pair: Pair<Rule>) -> Result<CreateClause> {
     Err(Error::Parse("expected pattern in create clause".into()))
 }
 
-/// Build a MATCH statement.
-pub(super) fn build_match_statement(
-    pair: Pair<Rule>,
-    return_clause: Option<ReturnClause>,
-    delete_clause: Option<DeleteClause>,
-    set_clause: Option<SetClause>,
-    create_clause: Option<CreateClause>,
-) -> Result<Statement> {
-    let mut pattern = None;
-    let mut where_clause = None;
-
-    for inner in pair.into_inner() {
-        match inner.as_rule() {
-            Rule::Pattern => {
-                pattern = Some(super::build_pattern(inner)?);
-            }
-            Rule::Where => {
-                where_clause = Some(build_where_clause(inner)?);
-            }
-            _ => {}
-        }
-    }
-
-    let pattern = pattern.ok_or_else(|| Error::Parse("expected pattern in match clause".into()))?;
-    Ok(Statement::Match(MatchClause {
-        pattern,
-        where_clause,
-        return_clause,
-        delete_clause,
-        set_clause,
-        create_clause,
-    }))
-}
 
 /// Build a MERGE statement.
 pub(super) fn build_merge_statement(pair: Pair<Rule>) -> Result<Statement> {
