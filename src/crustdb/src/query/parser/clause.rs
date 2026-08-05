@@ -1,7 +1,7 @@
 //! Statement and clause-level builders for the Cypher parser.
 
 use super::super::ast::{
-    CreateClause, DeleteClause, Expression, MatchClause, MergeClause, OrderByItem, Pattern,
+    CreateClause, DeleteClause, Expression, MergeClause, OrderByItem, Pattern,
     ReturnClause, ReturnItem, SetClause, SetItem, Statement, WhereClause,
 };
 use super::Rule;
